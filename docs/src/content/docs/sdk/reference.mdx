@@ -211,6 +211,40 @@ console.log(tasyrik?.date_range);
 
 ---
 
+## `eventsOn(date, options?)`
+
+Kebalikan dari `events(year)`: menjawab "apakah ada hari penting pada tanggal ini". Hanya event yang rentangnya mencakup tanggal tersebut yang dikembalikan, dengan bentuk respons yang sama. Bekerja offline dalam rentang data yang di-bundle, dan memanggil API bila tanggalnya di luar rentang itu.
+
+```typescript
+import { eventsOn } from 'mabims-hijri';
+
+const day = await eventsOn('2026-05-27');
+console.log(day.events.map(e => e.event));
+// ['idul_adha']
+
+// tanggal di tengah event multi-hari tetap membawa rentang penuh
+const bidh = await eventsOn('2026-01-03');
+console.log(bidh.events[0].date_range);
+// { hijri_start: '1447-07-13', hijri_end: '1447-07-15',
+//   gregorian_start: '2026-01-02', gregorian_end: '2026-01-04' }
+
+// masukan Hijriah
+const hijri = await eventsOn('1447-12-10', { calendar: 'hijri' });
+```
+
+**Parameter:**
+
+| Param | Tipe | Default | Deskripsi |
+|-------|------|---------|-----------|
+| `date` | `string` | wajib | Tanggal ISO `YYYY-MM-DD` pada kalender yang dipilih |
+| `options.calendar` | `'gregorian' \| 'hijri'` | `'gregorian'` | Kalender dari `date` |
+| `options.include` | sama seperti `events()` | `'all'` | Di sini bawaannya `all`, jadi Tasyrik dan Ayyamul Bidh ikut terambil. Kirim `[]` untuk 5 hari besar saja |
+| `options.forceRefresh` | `boolean` | `false` | Lewati cache |
+
+Tanggal tanpa event mengembalikan `count: 0`, bukan error. Format selain ISO melempar `Error`. Fungsi ini menyaring hasil `events(year)`, jadi tidak butuh data baru dan memakai cache yang sama.
+
+---
+
 ## `hilal.info(month, year)`
 
 Data visibilitas hilal (bulan) untuk menentukan awal bulan Hijri. Menggunakan kriteria MABIMS yang dievaluasi di titik-titik pengamatan pesisir di seluruh Indonesia, data langsung dari endpoint `/hilal/info` API.

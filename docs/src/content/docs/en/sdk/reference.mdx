@@ -211,6 +211,40 @@ console.log(tasyrik?.date_range);
 
 ---
 
+## `eventsOn(date, options?)`
+
+The counterpart to `events(year)`: "is anything happening on this date". Only the observances whose window covers the day come back, in the same response shape. Works offline inside the bundled range and calls the API outside it.
+
+```typescript
+import { eventsOn } from 'mabims-hijri';
+
+const day = await eventsOn('2026-05-27');
+console.log(day.events.map(e => e.event));
+// ['idul_adha']
+
+// a day in the middle of a multi-day observance keeps the full range
+const bidh = await eventsOn('2026-01-03');
+console.log(bidh.events[0].date_range);
+// { hijri_start: '1447-07-13', hijri_end: '1447-07-15',
+//   gregorian_start: '2026-01-02', gregorian_end: '2026-01-04' }
+
+// Hijri input
+const hijri = await eventsOn('1447-12-10', { calendar: 'hijri' });
+```
+
+**Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `date` | `string` | required | ISO `YYYY-MM-DD` in the calendar you select |
+| `options.calendar` | `'gregorian' \| 'hijri'` | `'gregorian'` | Which calendar `date` is in |
+| `options.include` | same as `events()` | `'all'` | Defaults to `all` here, so Tashriq and Ayyamul Bidh are included. Pass `[]` for the base 5 only |
+| `options.forceRefresh` | `boolean` | `false` | Skip the cache |
+
+A date with nothing on it returns `count: 0`, not an error. A non-ISO value throws. The function filters what `events(year)` already computed, so it needs no new data and shares the cache.
+
+---
+
 ## `hilal.info(month, year)`
 
 Hilal (moon) visibility data for determining the start of a Hijri month. Uses MABIMS criteria evaluated at coastal observation points across Indonesia, proxied from the API's `/hilal/info` endpoint.
