@@ -189,3 +189,53 @@ def find_events(
 
     found.sort(key=lambda row: row[1])
     return found
+
+
+def find_events_on(
+    service,
+    date_iso: str,
+    calendar: str,
+    *,
+    retro: bool = False,
+    include: frozenset[str] = frozenset(),
+) -> list[tuple[EventDefinition, str, str]]:
+    """Events whose observance window contains ``date_iso``.
+
+    Matching happens in Hijri space: the requested date is resolved to its
+    Hijri day, then compared against each definition's month/day window. Going
+    through Hijri avoids the gregorian boundary bug in ``find_events``, which
+    filters on ``str.startswith(year)`` and therefore drops an event that
+    starts on 31 December of the previous year.
+
+    Returns the same ``(definition, gregorian_start, hijri_start)`` tuples as
+    ``find_events`` so callers share one item builder.
+    """
+    if calendar == "hijri":
+        h_iso = date_iso
+        g_iso = service.resolve(date_iso, "hijri", retro=retro).value
+    else:
+        g_iso = date_iso
+        h_iso = service.resolve(date_iso, "gregorian", retro=retro).value
+    if h_iso is None or g_iso is None:
+        return []
+
+    hijri_year, hijri_month, hijri_day = (int(part) for part in h_iso.split("-"))
+    definitions = list(definitions_for_include(include))
+    if _include_enabled(include, AYYAMUL_BIDH_SLUG):
+        definitions.append(_ayyamul_bidh_definition(hijri_month))
+
+    found: list[tuple[EventDefinition, str, str]] = []
+    for definition in definitions:
+        if definition.month != hijri_month:
+            continue
+        last_day = definition.day if definition.day_end is None else definition.day_end
+        if not definition.day <= hijri_day <= last_day:
+            continue
+        h_start = f"{hijri_year:04d}-{hijri_month:02d}-{definition.day:02d}"
+        g_start = service.lookup(h_start, "hijri").value
+        if g_start is None:
+            continue
+        found.append((definition, g_start, h_start))
+
+    found.sort(key=lambda row: (row[2], row[0].slug))
+    return found

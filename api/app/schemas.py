@@ -84,6 +84,10 @@ class EventsInput(BaseModel):
         default=None,
         description=t("schema.events_input.include"),
     )
+    date: str | None = Field(
+        default=None,
+        description=t("schema.events_input.date"),
+    )
 
 
 class EventsResponse(BaseModel):

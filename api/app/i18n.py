@@ -428,6 +428,18 @@ _STRINGS: dict[str, dict[str, str]] = {
         "en": "Year (e.g. 2026)",
         "id": "Tahun kalender sesuai `calendar` (Hijriah: 1446, Masehi: 2025)",
     },
+    "query.events_date": {
+        "en": (
+            "Single date in ISO format (YYYY-MM-DD), answered as \"what falls on "
+            "this day\". With `calendar=hijri` pass a Hijri date. Mutually "
+            "exclusive with `year`, and defaults `include` to `all`."
+        ),
+        "id": (
+            "Satu tanggal berformat ISO (YYYY-MM-DD), dijawab sebagai \"apa yang "
+            "jatuh pada hari ini\". Dengan `calendar=hijri`, isi tanggal Hijriah. "
+            "Tidak bisa digabung dengan `year`, dan `include` otomatis `all`."
+        ),
+    },
     "query.events_include": {
         "en": (
             "Optional extras, comma-separated: `extra` (tier-2 observances), "
@@ -504,6 +516,16 @@ _STRINGS: dict[str, dict[str, str]] = {
         "id": (
             "Rentang event multi-hari (day..day_end dalam Hijriah). "
             "null untuk event satu hari."
+        ),
+    },
+    "schema.events_input.date": {
+        "en": (
+            "echo of the date query parameter; null for year queries. When set, "
+            "`include` defaults to `all`"
+        ),
+        "id": (
+            "gema dari query `date`; null untuk permintaan per tahun. Saat diisi, "
+            "`include` otomatis `all`"
         ),
     },
     "schema.events_input.include": {

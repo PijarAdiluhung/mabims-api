@@ -40,7 +40,7 @@ from .divergences import (
     load_divergences,
     table_version,
 )
-from .events import find_events, parse_include
+from .events import find_events, find_events_on, parse_include
 from .fallback import MemoryFallbackStore
 from .hilal import history as _history
 from .hilal import imagepack as _imagepack
@@ -392,24 +392,57 @@ def _error(code: str, message: str, status: int) -> JSONResponse:
     )
 
 
-_INT_MESSAGE = "{name} must be a plain integer (no leading '+', decimals or spaces)."
+_INT_MESSAGE = "{name} must be an integer."
 
 
-def _parse_int(raw: str | None, name: str) -> int:
-    """Manual integer query parameter for the uniform 400 error envelope.
+def _require_int(value: int | None, name: str) -> int:
+    """Guard for integer params this endpoint needs but the schema marks optional.
 
-    Replaces FastAPI's native int coercion (which leaks a raw 422
-    ``{"detail": [...]}`` shape) with ``missing_parameter`` /
-    ``invalid_{name}`` codes in the same envelope as every other error.
+    Type coercion and format errors are handled by FastAPI and mapped to the
+    uniform envelope in ``handle_validation``. This only covers the case of a
+    param declared optional that a particular endpoint cannot do without.
     """
-    if raw is None or raw == "":
+    if value is None:
         raise ApiError(
             "missing_parameter",
             f"You must provide a '{name}' query parameter.",
         )
-    if not raw.isdigit():
-        raise ApiError(f"invalid_{name}", _INT_MESSAGE.format(name=name))
-    return int(raw)
+    return value
+
+
+_DATE_ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _parse_event_date(raw: str, calendar: str) -> str:
+    """Validate a ``date=`` value for /events and return it normalised.
+
+    ISO only. A Gregorian date is checked against the real calendar, a Hijri
+    date only structurally, because Hijri months run 29 or 30 days and a day
+    like 1448-02-30 is legitimate there but impossible in February.
+    """
+    candidate = raw.strip()
+    if not _DATE_ISO_RE.match(candidate):
+        raise ApiError(
+            "invalid_date",
+            "'date' must be in ISO format YYYY-MM-DD (e.g. 2026-12-07).",
+        )
+    month_part = int(candidate[5:7])
+    day_part = int(candidate[8:10])
+    if calendar == "hijri":
+        if not 1 <= month_part <= 12 or not 1 <= day_part <= 30:
+            raise ApiError(
+                "invalid_date",
+                f"'{candidate}' is not a valid Hijri date.",
+            )
+        return candidate
+    try:
+        date.fromisoformat(candidate)
+    except ValueError as exc:
+        raise ApiError(
+            "invalid_date",
+            f"'{candidate}' is not a valid Gregorian date.",
+        ) from exc
+    return candidate
 
 
 def _json_response(request: Request, content: dict, headers: dict[str, str]) -> Response:
@@ -594,6 +627,12 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
             return _error(
                 "missing_parameter",
                 f"You must provide a '{name}' query parameter.",
+                400,
+            )
+        if first.get("type") in ("int_parsing", "int_type", "int_from_float"):
+            return _error(
+                f"invalid_{name}",
+                _INT_MESSAGE.format(name=name),
                 400,
             )
         return _error(
@@ -1178,33 +1217,65 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
         description=t("events.description"),
         methods=["GET", "HEAD"],
         responses={
-            400: _err(400, "invalid_year", "Invalid year or calendar parameter"),
+            400: _err(400, "invalid_year", "Invalid year, date, calendar or include parameter"),
             429: _ERR_429,
         },
     )
     def events(
         request: Request,
-        year: str | None = Query(default=None, description=t("query.events_year")),
-        calendar: str = Query(default="hijri", description=t("query.calendar")),
+        year: int | None = Query(default=None, description=t("query.events_year")),
+        date_: str | None = Query(
+            default=None, alias="date", description=t("query.events_date")
+        ),
+        calendar: str | None = Query(default=None, description=t("query.calendar")),
         include: str | None = Query(default=None, description=t("query.events_include")),
         retro: str | None = Query(default=None, description=RETRO_QUERY_DESC),
     ):
-        year_int = _parse_int(year, "year")
-        cal = _validate_calendar(calendar)
+        if year is not None and date_ is not None:
+            raise ApiError(
+                "invalid_parameter",
+                "Provide either 'year' or 'date', not both.",
+            )
+        if year is None and date_ is None:
+            raise ApiError(
+                "missing_parameter",
+                "You must provide a 'year' or 'date' query parameter.",
+            )
+
+        is_on_date = date_ is not None
+        # A date query answers for one specific day, so it defaults to
+        # gregorian like /convert does. Year queries keep the hijri default.
+        cal = _validate_calendar(calendar or ("gregorian" if is_on_date else "hijri"))
         is_retro = _parse_bool(retro, "retro")
+
+        date_input = _parse_event_date(date_, cal) if date_ is not None else None
+        if not is_on_date and not 1000 <= year <= 3000:
+            raise ApiError("invalid_year", "'year' is out of supported bounds.")
+
+        # A date query is the "what is happening today" question, so it pulls
+        # every tier in by default. Year queries stay lean and opt in.
+        include_source = include if include is not None else ("all" if is_on_date else None)
         try:
-            include_tokens = parse_include(include)
+            include_tokens = parse_include(include_source)
         except ValueError as exc:
             raise ApiError(
                 "invalid_include",
                 f"'{exc.args[0]}' is not a valid 'include' value.",
             ) from exc
-        if not 1000 <= year_int <= 3000:
-            raise ApiError("invalid_year", "'year' is out of supported bounds.")
+
+        if date_input is not None:
+            rows = find_events_on(
+                service, date_input, cal, retro=is_retro, include=include_tokens
+            )
+            year_int = int(date_input[:4])
+        else:
+            rows = find_events(
+                service, year, cal, retro=is_retro, include=include_tokens
+            )
+            year_int = year
+
         items: list[EventItem] = []
-        for definition, g_iso, h_iso in find_events(
-            service, year_int, cal, retro=is_retro, include=include_tokens
-        ):
+        for definition, g_iso, h_iso in rows:
             h_end_iso = (
                 None if definition.day_end is None else f"{h_iso[:7]}-{definition.day_end:02d}"
             )
@@ -1237,6 +1308,7 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
                 year=year_int,
                 calendar=cal,
                 include=sorted(include_tokens) or None,
+                date=date_input,
             ),
             count=len(items),
             events=items,
@@ -1258,13 +1330,13 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
     )
     def month(
         request: Request,
-        year: str | None = Query(default=None, description=t("query.hijri_year")),
-        month: str | None = Query(default=None, description=t("query.month")),
+        year: int = Query(..., description=t("query.hijri_year")),
+        month: int = Query(..., description=t("query.month")),
         calendar: str = Query(default="hijri", description=t("query.calendar")),
         retro: str | None = Query(default=None, description=RETRO_QUERY_DESC),
     ):
-        year_int = _parse_int(year, "year")
-        month_int = _parse_int(month, "month")
+        year_int = _require_int(year, "year")
+        month_int = _require_int(month, "month")
         cal = _validate_calendar(calendar)
         is_retro = _parse_bool(retro, "retro")
         if not 1 <= month_int <= 12:
@@ -1334,11 +1406,11 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
     )
     def year(
         request: Request,
-        year: str | None = Query(default=None, description=t("query.hijri_year")),
+        year: int = Query(..., description=t("query.hijri_year")),
         calendar: str = Query(default="hijri", description=t("query.calendar")),
         retro: str | None = Query(default=None, description=RETRO_QUERY_DESC),
     ):
-        year_int = _parse_int(year, "year")
+        year_int = _require_int(year, "year")
         cal = _validate_calendar(calendar)
         is_retro = _parse_bool(retro, "retro")
         if not 1 <= year_int <= 3000:
@@ -1435,12 +1507,12 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
     @limiter.limit("60/hour")
     def hilal_info(
         request: Request,
-        month: str | None = Query(default=None, description=t("query.hijri_month")),
-        year: str | None = Query(default=None, description=t("query.hilal_year")),
+        month: int = Query(..., description=t("query.hijri_month")),
+        year: int = Query(..., description=t("query.hilal_year")),
         retro: str | None = Query(default=None, description=RETRO_QUERY_DESC),
     ):
-        month_int = _parse_int(month, "month")
-        year_int = _parse_int(year, "year")
+        month_int = _require_int(month, "month")
+        year_int = _require_int(year, "year")
         res, sighting, alt_ok, elong_ok, visible, ms_site, source, warnings = _hilal_context(
             month_int, year_int, _parse_bool(retro, "retro")
         )
@@ -1544,14 +1616,14 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
     @limiter.limit("30/hour")
     def hilal_viz(
         request: Request,
-        month: str | None = Query(default=None, description=t("query.hijri_month")),
-        year: str | None = Query(default=None, description=t("query.hilal_year")),
+        month: int = Query(..., description=t("query.hijri_month")),
+        year: int = Query(..., description=t("query.hilal_year")),
         retro: str | None = Query(default=None, description=RETRO_QUERY_DESC),
         bare: str | None = Query(default=None, description=BARE_QUERY_DESC),
         download: str | None = Query(default=None, description=DOWNLOAD_QUERY_DESC),
     ):
-        month_int = _parse_int(month, "month")
-        year_int = _parse_int(year, "year")
+        month_int = _require_int(month, "month")
+        year_int = _require_int(year, "year")
         is_bare = _parse_bool(bare, "bare")
         is_download = _parse_bool(download, "download")
         _hilal_render_year_check(year_int)
@@ -1597,14 +1669,14 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
     @limiter.limit("30/hour")
     def hilal_map(
         request: Request,
-        month: str | None = Query(default=None, description=t("query.hijri_month")),
-        year: str | None = Query(default=None, description=t("query.hilal_year")),
+        month: int = Query(..., description=t("query.hijri_month")),
+        year: int = Query(..., description=t("query.hilal_year")),
         retro: str | None = Query(default=None, description=RETRO_QUERY_DESC),
         bare: str | None = Query(default=None, description=BARE_QUERY_DESC),
         download: str | None = Query(default=None, description=DOWNLOAD_QUERY_DESC),
     ):
-        month_int = _parse_int(month, "month")
-        year_int = _parse_int(year, "year")
+        month_int = _require_int(month, "month")
+        year_int = _require_int(year, "year")
         is_bare = _parse_bool(bare, "bare")
         is_download = _parse_bool(download, "download")
         _hilal_render_year_check(year_int)
