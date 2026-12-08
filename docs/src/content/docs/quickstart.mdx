@@ -113,6 +113,16 @@ curl "https://api.mabims.dev/api/v1/convert?date=1446-07-03&calendar=hijri"
 
 Pass `calendar=gregorian` berarti `date` adalah tanggal Masehi dan responsnya berupa tanggal Hijriah; `calendar=hijri` berarti sebaliknya.
 
+## Hari penting pada satu tanggal
+
+Kalau aplikasi Anda perlu tahu apakah suatu tanggal bertepatan dengan hari besar Islam, kirim `date` ke `/events`.
+
+```bash
+curl "https://api.mabims.dev/api/v1/events?date=2026-05-27"
+```
+
+Hasilnya hanya event yang jatuh pada tanggal itu. `include` otomatis `all`, jadi hari seperti Tasyrik dan Ayyamul Bidh ikut terambil. Kalau tidak ada apa-apa, API tetap menjawab `200` dengan `count: 0`. Detailnya di [referensi /events](/endpoints/events/#satu-tanggal).
+
 ## Apa saja yang tersedia
 
 Dua endpoint di atas baru permukaannya. Tidak hanya konversi tanggal: MABIMS API juga menyediakan konversi massal, kalender bulanan dan tahunan, hari besar Islam, sampai data visibilitas hilal lengkap dengan grafiknya.
@@ -124,7 +134,7 @@ Dua endpoint di atas baru permukaannya. Tidak hanya konversi tanggal: MABIMS API
 | `GET /range` | Konversi bulk hingga 45 hari |
 | `GET /month` | Semua hari dalam satu bulan |
 | `GET /year` | Semua hari dalam satu tahun (12 bulan) |
-| `GET /events` | Hari besar Islam (Ramadan, Idul Fitri, Idul Adha, 1 Muharram, Maulid Nabi) |
+| `GET /events` | Hari besar Islam dalam setahun, atau pada satu tanggal tertentu (`?date=YYYY-MM-DD`) |
 | `GET /hilal/info` | Data visibilitas hilal (JSON) |
 | `GET /hilal/viz` | Grafik langit hilal (PNG 720×1280) |
 | `GET /hilal/map` | Peta visibilitas hilal (PNG 720×1280) |

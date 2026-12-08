@@ -7,7 +7,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 import ApiRequest from '../../../components/ApiRequest.astro';
 import TestButton from '../../../components/TestButton.astro';
 
-Mengembalikan tanggal **hari penting Islam** dalam satu tahun.
+Mengembalikan tanggal **hari penting Islam** dalam satu tahun, atau pada **satu tanggal tertentu** bila Anda mengirim `date`.
 
 Secara bawaan, endpoint ini mengembalikan 5 hari besar nasional: 1 Muharam, Maulid Nabi, Awal Ramadan, Idul Fitri, Idul Adha. Tambahkan parameter `include` untuk membuka set tambahan: Isra Mi'raj, Nuzulul Quran, Arafah, Tasu'a, Asyura, Tasyrik, serta rangkaian puasa Ayyamul Bidh. Anda bisa memilih slug satu per satu, atau semuanya.
 
@@ -21,12 +21,17 @@ Dengan begitu, Anda dapat memperoleh perkiraan tanggal hari penting Islam untuk 
   <TestButton path="/api/v1/events" />
 </ApiRequest>
 
+<ApiRequest path="/api/v1/events" args="?date={YYYY-MM-DD}&calendar={gregorian|hijri}&include={extra|ayyamul_bidh|all|slug,...}">
+  <TestButton path="/api/v1/events" />
+</ApiRequest>
+
 ## Parameter
 
 | Parameter | Tipe | Wajib | Deskripsi |
 |---|---|---|---|
-| `year` | integer | ya | Tahun pada kalender yang dipilih (`1446` untuk Hijriah atau `2025` untuk Masehi) |
-| `calendar` | string | tidak (bawaan `hijri`) | Pilih `gregorian` atau `hijri` |
+| `year` | integer | salah satu dengan `date` | Tahun pada kalender yang dipilih (`1446` untuk Hijriah atau `2025` untuk Masehi) |
+| `date` | string | salah satu dengan `year` | Satu tanggal ISO `YYYY-MM-DD`. Dijawab sebagai "apa yang jatuh pada hari ini". Lihat [Satu tanggal](#satu-tanggal) |
+| `calendar` | string | tidak (bawaan `hijri`, atau `gregorian` bila memakai `date`) | Pilih `gregorian` atau `hijri` |
 | `include` | CSV | tidak | Isi `extra` untuk mendapatkan semua hari tambahan selain Ayyamul Bidh. Jika ingin memilih (tidak semua), gunakan koma untuk memisahkan: `ayyamul_bidh`, `isra_miraj`, `nuzulul_quran`, `arafah`, `tasua`, `asyura`, `tasyrik`, atau `all`. 5 hari besar bawaan selalu disertakan |
 | `retro` | `true` / `false` | tidak (bawaan `false`) | Mengaktifkan tanggal hasil perhitungan untuk tahun sebelum tabel tersedia, sampai 1 Januari 1945. Data ini diberi tanda `mabims-retro`. [Lihat cakupan data](/data-coverage/) |
 
@@ -75,6 +80,45 @@ Dengan begitu, Anda dapat memperoleh perkiraan tanggal hari penting Islam untuk 
 
 Item diurutkan berdasarkan tanggal Masehi.
 
+## Satu tanggal
+
+Kalau yang Anda butuhkan bukan satu tahun penuh, melainkan "apakah ada hari penting pada tanggal ini", kirim `date` alih-alih `year`.
+
+```bash
+curl "https://api.mabims.dev/api/v1/events?date=2026-05-27"
+```
+
+API mengubah tanggal itu ke Hijriah lebih dulu, lalu mencocokkan bulan dan harinya dengan setiap hari penting. Hasilnya hanya event yang benar-benar jatuh pada tanggal tersebut, termasuk event multi-hari yang mencakup tanggal itu.
+
+```json
+{
+  "input": { "year": 2026, "calendar": "gregorian", "include": ["all"], "date": "2026-05-27" },
+  "count": 1,
+  "events": [
+    {
+      "event": "idul_adha",
+      "name": "Idul Adha",
+      "hijri": "1447-12-10",
+      "gregorian": "2026-05-27",
+      "source": "mabims",
+      "date_range": null
+    }
+  ],
+  "warnings": []
+}
+```
+
+Aturannya:
+
+- `date` dan `year` tidak bisa dipakai bersamaan. Kalau keduanya dikirim, API menjawab `400 invalid_parameter`.
+- Dengan `date`, `calendar` bawaannya `gregorian`, sama seperti `/convert`. Untuk tanggal Hijriah, kirim `calendar=hijri` dan isi `date` dengan tanggal Hijriah.
+- Formatnya wajib ISO `YYYY-MM-DD`. Format lain, termasuk `DD-MM-YYYY`, ditolak dengan `400 invalid_date`.
+- `include` bawaannya `all` pada permintaan per tanggal, karena tujuannya justru melihat semua yang jatuh di hari itu. Kirim `include=` kosong untuk kembali ke 5 hari besar saja.
+- Tanggal tanpa event tetap dijawab `200` dengan `count: 0`, bukan 404.
+- `input.year` tetap diisi, yaitu tahun dari tanggal yang Anda minta, supaya bentuk responsnya sama dengan permintaan per tahun.
+
+Contoh tanggal yang jatuh di tengah event multi-hari, misalnya hari kedua Tasyrik (`include=extra`), tetap mengembalikan event `tasyrik` beserta `date_range` penuh, bukan hanya tanggal yang Anda tanyakan.
+
 ## Hari yang tersedia
 
 | `event` | Nama | Bulan Hijriah | Tanggal | Set |
@@ -122,6 +166,8 @@ curl "https://api.mabims.dev/api/v1/events?year=2025&calendar=gregorian&include=
 - Seperti `/convert`, hasil yang berasal dari tabel disimpan di CDN dan tidak berubah.
 - Event multi-hari (`tasyrik`, `ayyamul_bidh`) punya field `date_range` tambahan yang berisi `hijri_start`, `hijri_end`, `gregorian_start`, `gregorian_end`. Event satu hari punya `date_range: null`.
 - `include` yang Anda kirim digema kembali di `input.include` (atau `null` bila tidak diisi) supaya klien bisa memverifikasi set yang aktif.
+- Pada permintaan per tanggal, `input.date` diisi dan `input.include` berisi `["all"]` secara bawaan.
+- Bentuk `events[]` sama persis di kedua mode, jadi klien tidak perlu dua parser.
 
 ## Kesalahan
 
@@ -136,9 +182,12 @@ curl "https://api.mabims.dev/api/v1/events?year=2025&calendar=gregorian&include=
 
 | `code` | HTTP | Penyebab |
 |---|---|---|
+| `missing_parameter` | 400 | Tidak ada `year` maupun `date` pada permintaan |
 | `invalid_calendar` | 400 | Nilai `calendar` bukan `gregorian` atau `hijri` |
 | `invalid_include` | 400 | Nilai `include` bukan `extra`, `ayyamul_bidh`, `all`, atau slug yang valid |
 | `invalid_year` | 400 | Tahun di luar batas yang didukung |
+| `invalid_date` | 400 | `date` bukan format ISO `YYYY-MM-DD`, atau tanggalnya tidak ada |
+| `invalid_parameter` | 400 | `year` dan `date` dikirim bersamaan |
 | `invalid_retro` | 400 | Parameter `retro` bukan nilai boolean (menerima `true`/`false`, `1`/`0`) |
 
 Flag boolean menerima `true`/`false` (tidak peka huruf besar/kecil) dan `1`/`0`; tanpa param = false.

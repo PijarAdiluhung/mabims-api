@@ -7,7 +7,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 import ApiRequest from '../../../../components/ApiRequest.astro';
 import TestButton from '../../../../components/TestButton.astro';
 
-Returns the **Islamic observance dates** for one calendar year. Within the curated MABIMS
+Returns the **Islamic observance dates** for one calendar year, or for **a single day** when you send `date`. Within the curated MABIMS
 table, dates come straight from the public Kemenag table, the same one that powers
 `/convert`. Beyond table coverage, dates are computed live using the [Neo MABIMS criteria](https://mui.or.id/baca/berita/mengenal-kriteria-hilal-mabims-standard-penentuan-awal-bulan-hijriyah-pemerintah-indonesia)
 (hilal altitude ≥ 3° and elongation ≥ 6.4° at local sunset, evaluated at coastal
@@ -24,12 +24,17 @@ slugs, or everything at once.
   <TestButton path="/api/v1/events" />
 </ApiRequest>
 
+<ApiRequest path="/api/v1/events" args="?date={YYYY-MM-DD}&calendar={gregorian|hijri}&include={extra|ayyamul_bidh|all|slug,...}">
+  <TestButton path="/api/v1/events" />
+</ApiRequest>
+
 ## Parameters
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `year` | integer | yes | Year in the requested `calendar` (Hijri: `1446`, Gregorian: `2025`) |
-| `calendar` | string | no (default `hijri`) | `gregorian` or `hijri` |
+| `year` | integer | one of `year`/`date` | Year in the requested `calendar` (Hijri: `1446`, Gregorian: `2025`) |
+| `date` | string | one of `year`/`date` | A single ISO `YYYY-MM-DD` date, answered as "what falls on this day". See [Single date](#single-date) |
+| `calendar` | string | no (default `hijri`, or `gregorian` when `date` is used) | `gregorian` or `hijri` |
 | `include` | CSV | no | Comma-separated: `extra` (all of tier 2), `ayyamul_bidh`, individual slugs (`isra_miraj`, `nuzulul_quran`, `arafah`, `tasua`, `asyura`, `tasyrik`), or `all`. The 5 base events are always included and cannot be removed |
 | `retro` | `true` / `false` | no (default `false`) | Unlocks computed retro dates below the curated table (down to 1945-01-01), tagged `mabims-retro`. [See data coverage for the reason why](/en/data-coverage/) |
 
@@ -97,6 +102,45 @@ curl "https://api.mabims.dev/api/v1/events?year=2025&calendar=gregorian&include=
 
 Items are sorted by Gregorian date.
 
+## Single date
+
+If the question is not "what happens this year" but "is anything happening **on this date**", send `date` instead of `year`.
+
+```bash
+curl "https://api.mabims.dev/api/v1/events?date=2026-05-27"
+```
+
+The API resolves the date to its Hijri day first, then matches month and day against every observance. You only get events that actually fall on that date, including multi-day events whose window covers it.
+
+```json
+{
+  "input": { "year": 2026, "calendar": "gregorian", "include": ["all"], "date": "2026-05-27" },
+  "count": 1,
+  "events": [
+    {
+      "event": "idul_adha",
+      "name": "Idul Adha",
+      "hijri": "1447-12-10",
+      "gregorian": "2026-05-27",
+      "source": "mabims",
+      "date_range": null
+    }
+  ],
+  "warnings": []
+}
+```
+
+The rules:
+
+- `date` and `year` are mutually exclusive. Sending both returns `400 invalid_parameter`.
+- With `date`, `calendar` defaults to `gregorian`, matching `/convert`. For a Hijri date, send `calendar=hijri` and put a Hijri date in `date`.
+- The format is ISO `YYYY-MM-DD` only. Anything else, including `DD-MM-YYYY`, returns `400 invalid_date`.
+- `include` defaults to `all` on a date query, since the point is to see everything that falls on that day. Send an empty `include=` to go back to the 5 base events.
+- A date with nothing on it returns `200` with `count: 0`, not 404.
+- `input.year` is still populated, derived from the date you asked for, so the response shape matches a year query exactly.
+
+Asking for a day in the middle of a multi-day event returns that event with its full `date_range`, not a single-day stub.
+
 ## Available events
 
 | `event` | Name | Hijri month | Day | Set |
@@ -130,6 +174,9 @@ Items are sorted by Gregorian date.
   have `date_range: null`.
 - The `include` value you send is echoed back in `input.include` (or `null` when unset)
   so clients can verify which set is active.
+- On a date query, `input.date` carries the requested date and `input.include` is `["all"]`
+  by default.
+- `events[]` has the same shape in both modes, so clients need one parser, not two.
 
 ## Errors
 
@@ -144,9 +191,12 @@ Items are sorted by Gregorian date.
 
 | `code` | HTTP | Cause |
 |---|---|---|
+| `missing_parameter` | 400 | Neither `year` nor `date` was provided |
 | `invalid_calendar` | 400 | Calendar is not `gregorian` or `hijri` |
 | `invalid_include` | 400 | `include` value is not `extra`, `ayyamul_bidh`, `all`, or a valid slug |
 | `invalid_year` | 400 | Year out of supported bounds |
+| `invalid_date` | 400 | `date` is not ISO `YYYY-MM-DD`, or is not a real date |
+| `invalid_parameter` | 400 | `year` and `date` were sent together |
 | `invalid_retro` | 400 | `retro` param is not a boolean value (accepts `true`/`false`, `1`/`0`) |
 
 Boolean flags accept `true`/`false` (case-insensitive) and `1`/`0`; absent = false.

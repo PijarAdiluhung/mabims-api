@@ -113,6 +113,16 @@ curl "https://api.mabims.dev/api/v1/convert?date=1446-07-03&calendar=hijri"
 
 With `calendar=gregorian`, `date` is a Gregorian date and the response is its Hijri counterpart; `calendar=hijri` means the reverse.
 
+## Observances on a single date
+
+If your app needs to know whether a given date is an Islamic observance, send `date` to `/events`.
+
+```bash
+curl "https://api.mabims.dev/api/v1/events?date=2026-05-27"
+```
+
+You get back only what falls on that day. `include` defaults to `all`, so observances like Tashriq and Ayyamul Bidh come along too. If nothing is happening, the API still answers `200` with `count: 0`. Details in the [/events reference](/en/endpoints/events/#single-date).
+
 ## What's available
 
 The two endpoints above are just the surface. It's not only date conversion: MABIMS API also ships bulk conversion, monthly and yearly calendars, Islamic events, and hilal visibility data with its sky chart.
@@ -124,7 +134,7 @@ The two endpoints above are just the surface. It's not only date conversion: MAB
 | `GET /range` | Bulk conversion up to 45 days |
 | `GET /month` | All days in a month |
 | `GET /year` | All days in a year (12 months) |
-| `GET /events` | Islamic events (Ramadan, Eid al-Fitr, Eid al-Adha, 1 Muharram, Maulid Nabi) |
+| `GET /events` | Islamic observances for a year, or for one specific date (`?date=YYYY-MM-DD`) |
 | `GET /hilal/info` | Hilal visibility data (JSON) |
 | `GET /hilal/viz` | Hilal sky chart (PNG 720×1280) |
 | `GET /hilal/map` | Hilal visibility map (PNG 720×1280) |
