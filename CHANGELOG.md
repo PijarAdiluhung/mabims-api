@@ -2,6 +2,26 @@
 
 History of changes to the MABIMS API and documentation.
 
+## 1.13.0 — 2026-12-08
+
+### Added
+
+- **`date` parameter on `GET /api/v1/events`:** ask what falls on a single day (`/events?date=2026-05-27`) instead of a whole year. The date is resolved to its Hijri day and matched against each observance, so an event whose window crosses a Gregorian year boundary is still found, which a year scan cannot do. `calendar` defaults to `gregorian` for date queries (like `/convert`), `include` defaults to `all`, and a day with nothing on it returns `200` with `count: 0`. Mutually exclusive with `year`: sending both is `400 invalid_parameter`, and an ISO-only format is enforced with `400 invalid_date`.
+- **`input.date`** on the `/events` response, echoing the requested date. `input.year` stays populated, derived from that date, so the response shape is identical in both modes.
+
+### Changed
+
+- **`year` and `month` are declared as integers, and as required where they really are required.** They were previously declared as optional strings and parsed by hand, which made the OpenAPI schema and the playground show free-text fields for what is always a number. Six endpoints are affected: `/events`, `/month`, `/year`, `/hilal/info`, `/hilal/viz`, `/hilal/map`. Error codes and envelope are unchanged.
+
+### Notes
+
+- No client has to change: query parameters are strings on the wire either way. Only generated clients see a different type (`string` becomes `number`), and only for `year` and `month`.
+- Integer parsing is now Pydantic's, so values like `+2026` or a value with surrounding whitespace are accepted instead of rejected. Everything that previously worked still works.
+- The message for a non-integer value is now `"year must be an integer."`, replacing the older wording that promised stricter rejection.
+- `_parse_int` was removed. Format errors flow through `handle_validation`, which now also maps `int_parsing` to the same `invalid_{name}` codes.
+
+---
+
 ## 1.12.0 — 2026-11-28
 
 ### Added

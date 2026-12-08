@@ -3,6 +3,26 @@ title: Changelog
 description: Riwayat perubahan API dan dokumentasi MABIMS.
 ---
 
+## 1.13.0 — 2026-12-08
+
+### Ditambahkan
+
+- **Parameter `date` di `GET /api/v1/events`:** tanyakan apa yang jatuh pada satu tanggal (`/events?date=2026-05-27`), bukan satu tahun penuh. Tanggal diubah ke Hijriah lebih dulu lalu dicocokkan dengan setiap hari penting, jadi event yang rentangnya melewati batas tahun Masehi tetap ditemukan, sesuatu yang tidak bisa dilakukan pemindaian per tahun. Pada permintaan per tanggal, `calendar` bawaannya `gregorian` (sama seperti `/convert`) dan `include` bawaannya `all`. Tanggal tanpa event tetap dijawab `200` dengan `count: 0`. Tidak bisa digabung dengan `year`: bila keduanya dikirim, hasilnya `400 invalid_parameter`. Format wajib ISO, selain itu `400 invalid_date`.
+- **`input.date`** pada respons `/events`, menggemakan tanggal yang diminta. `input.year` tetap diisi, diturunkan dari tanggal tersebut, sehingga bentuk responsnya sama di kedua mode.
+
+### Diubah
+
+- **`year` dan `month` kini dideklarasikan sebagai integer, dan sebagai wajib di tempat yang memang wajib.** Sebelumnya keduanya dideklarasikan sebagai string opsional lalu diurai manual, sehingga skema OpenAPI dan playground menampilkan kolom teks bebas untuk nilai yang selalu berupa angka. Enam endpoint terdampak: `/events`, `/month`, `/year`, `/hilal/info`, `/hilal/viz`, `/hilal/map`. Kode error dan envelope tidak berubah.
+
+### Catatan
+
+- Tidak ada klien yang harus berubah: parameter query tetap string di jaringan. Hanya klien yang dihasilkan dari OpenAPI yang melihat tipe berbeda (`string` menjadi `number`), dan hanya untuk `year` serta `month`.
+- Penguraian integer kini memakai Pydantic, jadi nilai seperti `+2026` atau yang berspasi di depan/belakang diterima, bukan ditolak. Semua nilai yang sebelumnya berhasil tetap berhasil.
+- Pesan untuk nilai non-integer sekarang `"year must be an integer."`, menggantikan kalimat lama yang menjanjikan penolakan lebih ketat.
+- `_parse_int` dihapus. Kesalahan format kini ditangani `handle_validation`, yang juga memetakan `int_parsing` ke kode `invalid_{name}` yang sama.
+
+---
+
 ## 1.12.0 — 2026-11-28
 
 ### Ditambahkan
