@@ -103,7 +103,7 @@ if (featuredItem) {
     `Berdasarkan kriteria Neo MABIMS, kondisi bulan pada tanggal ${ev.hijri_day} ` +
     `${featuredItem.previous_month.name} ` +
     (ok ? '<b class="is-exp-ok">memenuhi kriteria</b>' : '<b class="is-exp-bad">tidak memenuhi kriteria</b>') +
-    `. Sehingga ${isPast ? '' : 'kemungkinan '}${featuredItem.month.name} dimulai tanggal <b>${idDateLong(startIso)}</b>. ` +
+    `. Sehingga ${isPast ? '' : 'kemungkinan '}${featuredItem.month.name} dimulai <b>${idDateLong(startIso)}</b>. ` +
     'Rincian pemenuhan kriteria Neo MABIMS bisa dilihat di grafik di bawah, atau lihat periode bulannya di ' +
     '<a href="/kalender-hijriah/" style="color:var(--sl-color-accent)">kalender Hijriah</a>.';
 
@@ -1551,7 +1551,7 @@ const description =
         `Kapan ${name} dimulai? Berdasarkan kriteria Neo MABIMS, kondisi bulan pada tanggal ${ev.hijri_day} ` +
         `${item.previous_month.name} ` +
         (ok ? '<b class="is-exp-ok">memenuhi kriteria</b>' : '<b class="is-exp-bad">tidak memenuhi kriteria</b>') +
-        `. Sehingga kemungkinan ${name} dimulai tanggal <b>${fmtDate(startIso)}</b>. ` +
+        `. Sehingga kemungkinan ${name} dimulai <b>${fmtDate(startIso)}</b>. ` +
         `Rincian pemenuhan kriteria Neo MABIMS bisa dilihat di grafik di bawah, atau lihat periode bulannya di ` +
         `<a href="/kalender-hijriah/" style="color:var(--sl-color-accent)">kalender Hijriah</a>.`;
     }

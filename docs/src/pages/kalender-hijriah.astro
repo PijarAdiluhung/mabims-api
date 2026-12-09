@@ -180,7 +180,7 @@ if (hilalItem) {
     `Berdasarkan kriteria Neo MABIMS, kondisi bulan pada tanggal ${ev.hijri_day} ` +
     `${hilalItem.previous_month.name} ` +
     (ok ? '<b class="is-exp-ok">memenuhi kriteria</b>' : '<b class="is-exp-bad">tidak memenuhi kriteria</b>') +
-    `. Sehingga ${isPast ? '' : 'kemungkinan '}${hilalItem.month.name} dimulai tanggal <b>${idDate(startIso)}</b>. ` +
+    `. Sehingga ${isPast ? '' : 'kemungkinan '}${hilalItem.month.name} dimulai <b>${idDate(startIso)}</b>. ` +
     'Rincian pemenuhan kriteria Neo MABIMS bisa dilihat di grafik di bawah.';
 
   const verdictCls = ok && borderline ? 'is-borderline' : ok ? 'is-ok' : 'is-bad';
@@ -2236,7 +2236,7 @@ const initialMonthEvents: string[] = [];
         `Berdasarkan kriteria Neo MABIMS, kondisi bulan pada tanggal ${ev.hijri_day} ` +
         `${item.previous_month.name} ` +
         (ok ? '<b class="is-exp-ok">memenuhi kriteria</b>' : '<b class="is-exp-bad">tidak memenuhi kriteria</b>') +
-        `. Sehingga ${isPast ? '' : 'kemungkinan '}${item.month.name} dimulai tanggal <b>${idDateLong(startIso)}</b>. ` +
+        `. Sehingga ${isPast ? '' : 'kemungkinan '}${item.month.name} dimulai <b>${idDateLong(startIso)}</b>. ` +
         'Rincian pemenuhan kriteria Neo MABIMS bisa dilihat di grafik di bawah.';
     }
 
