@@ -1626,11 +1626,20 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
         year_int = _require_int(year, "year")
         is_bare = _parse_bool(bare, "bare")
         is_download = _parse_bool(download, "download")
+        is_retro = _parse_bool(retro, "retro")
         _hilal_render_year_check(year_int)
-        res, sighting, alt_ok, elong_ok, _visible, ms_site, _source, _warnings = _hilal_context(
-            month_int, year_int, _parse_bool(retro, "retro")
-        )
         _imagepack.ensure_pack()
+        kind = "viz-bare" if is_bare else "viz"
+        if not is_retro:
+            # The pack is keyed by month, so a cached image needs no astronomy at
+            # all. Serves in a file read and survives a stale astro cache.
+            cached = image_path(kind, year_int, month_int)
+            if cached is not None:
+                attach = _attachment_headers("viz", year_int, month_int, is_download)
+                return _png_response(request, cached.read_bytes(), attach)
+        res, sighting, alt_ok, elong_ok, _visible, ms_site, _source, _warnings = _hilal_context(
+            month_int, year_int, is_retro
+        )
         kind = "viz-bare" if is_bare else "viz"
         attach = _attachment_headers("viz", res.target_year, res.target_month, is_download)
         cached = image_path(kind, res.target_year, res.target_month)
@@ -1679,11 +1688,20 @@ def create_app(settings: Settings | None = None, computed_provider=None) -> Fast
         year_int = _require_int(year, "year")
         is_bare = _parse_bool(bare, "bare")
         is_download = _parse_bool(download, "download")
+        is_retro = _parse_bool(retro, "retro")
         _hilal_render_year_check(year_int)
-        res, sighting, _alt_ok, _elong_ok, _visible, ms_site, _source, _warnings = _hilal_context(
-            month_int, year_int, _parse_bool(retro, "retro")
-        )
         _imagepack.ensure_pack()
+        kind = "map-bare" if is_bare else "map"
+        if not is_retro:
+            # A pre-rendered map is keyed by month, so answering from the pack
+            # needs no astronomy and cannot fail on a stale astro cache.
+            cached = image_path(kind, year_int, month_int)
+            if cached is not None:
+                attach = _attachment_headers("map", year_int, month_int, is_download)
+                return _png_response(request, cached.read_bytes(), attach)
+        res, sighting, _alt_ok, _elong_ok, _visible, ms_site, _source, _warnings = _hilal_context(
+            month_int, year_int, is_retro
+        )
         kind = "map-bare" if is_bare else "map"
         attach = _attachment_headers("map", res.target_year, res.target_month, is_download)
         cached = image_path(kind, res.target_year, res.target_month)

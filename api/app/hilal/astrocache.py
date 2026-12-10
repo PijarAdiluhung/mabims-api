@@ -22,6 +22,7 @@ rows implicitly and old values can never mix with new-model values.
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import threading
@@ -31,6 +32,8 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+
+logger = logging.getLogger("mabims.astrocache")
 
 EPHEM_TAG = "de440s"
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "data" / "hilal_astro.sqlite"
@@ -145,6 +148,7 @@ _refresh_lock = threading.Lock()
 _last_refresh_at: float | None = None
 _fp_refetch_exhausted = False
 _size_refetch_exhausted = False
+_schema_checked = False
 
 
 def _refresh_if_stale() -> None:
@@ -198,12 +202,53 @@ def _refresh_if_stale() -> None:
         _size_refetch_exhausted = True
 
 
+def _schema_is_current(path: Path) -> bool:
+    """True when the local table declares ``shape`` as NOT NULL.
+
+    The runtime only ever reads this file, so the schema is the only signal that
+    a local artifact predates a fix. Reading it costs one small query, once.
+    """
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5.0)
+    except sqlite3.Error:
+        return False
+    try:
+        row = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='astro'"
+        ).fetchone()
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+    if not row or not row[0]:
+        return False
+    for line in row[0].splitlines():
+        stripped = line.strip().lower()
+        if stripped.startswith("shape"):
+            return "not null" in stripped
+    return False
+
+
 def _ensure_file() -> None:
+    global _schema_checked
     if is_disabled():
         return
-    if not cache_path().is_file():
+    path = cache_path()
+    if not path.is_file():
         _download_once()
         return
+    if not _schema_checked:
+        # Once per process. An artifact built before the ``shape`` column was
+        # made NOT NULL can carry NULL shapes, and those rows raise on read.
+        # Refetching the published copy is the only repair, since the runtime
+        # never writes.
+        _schema_checked = True
+        if not _schema_is_current(path):
+            logger.warning(
+                "astrocache: local artifact predates the current schema, refetching"
+            )
+            if _download_once():
+                _read_conn.cache_clear()
     _refresh_if_stale()
 
 
@@ -256,11 +301,19 @@ def load(evening: date, kind: str) -> np.ndarray | None:
         ).fetchone()
     except (sqlite3.OperationalError, sqlite3.DatabaseError):
         return None
-    if row is None:
+    if row is None or row[1] is None:
+        # An artifact built before ``shape`` became NOT NULL stores NULL there.
+        # Without a shape the array cannot be rebuilt, so treat it as a miss.
         return None
-    shape = tuple(int(x) for x in row[1].split(",")) if row[1].strip() else ()
-    with _read_lock:
-        return np.frombuffer(row[2], dtype=np.dtype(row[0])).reshape(shape).copy()
+    try:
+        shape_text = row[1].strip()
+        shape = tuple(int(x) for x in shape_text.split(",")) if shape_text else ()
+        with _read_lock:
+            return np.frombuffer(row[2], dtype=np.dtype(row[0])).reshape(shape).copy()
+    except (AttributeError, TypeError, ValueError):
+        # Malformed shape or blob from an older artifact. A miss means the caller
+        # computes live, instead of a 503 nobody can act on.
+        return None
 
 
 def store(evening: date, kind: str, arr: np.ndarray) -> None:
