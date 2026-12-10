@@ -3,6 +3,25 @@ title: Changelog
 description: Riwayat perubahan API dan dokumentasi MABIMS.
 ---
 
+## 1.13.1 — 2026-12-10
+
+### Diperbaiki
+
+- **Cache astronomi yang usang tidak lagi membuat permintaan hilal menjadi `503`.** Artefak yang dibuat sebelum kolom `shape` menjadi NOT NULL bisa berisi nilai `shape` NULL, dan membacanya memicu galat di dalam `astrocache.load()`. Gejalanya `503 computation_unavailable` pada `/hilal/map`, `/hilal/viz`, dan `/hilal/info`. Baris dengan `shape` NULL atau rusak kini diperlakukan sebagai cache miss, sehingga pemanggil menghitung malam itu secara langsung, bukan menggagalkan permintaan.
+- **`/hilal/map` dan `/hilal/viz` menyajikan gambar yang sudah dirender lebih dulu.** Bila `retro` tidak dipakai dan paket gambar mencakup bulan tersebut, responsnya hanya pembacaan berkas: 0,4 detik menjadi 0,009 detik di mesin lokal, dan endpoint tidak lagi menyentuh ephemeris untuk bulan yang sudah punya gambar.
+
+### Ditambahkan
+
+- **Pemulihan otomatis skema cache astronomi.** Pada penggunaan pertama di setiap proses, aplikasi memeriksa apakah tabel lokal mendeklarasikan `shape` sebagai NOT NULL. Bila tidak, artefak terbitan diunduh ulang sekali dan sebuah peringatan dicatat. Sebelumnya berkas lama yang sekilas wajar tidak pernah diganti, karena pengecekan keusangan hanya membandingkan cakupan situs dan ukuran berkas.
+
+### Catatan
+
+- Tidak ada perubahan API. Path, bentuk respons, dan kode error sama, tanpa parameter baru.
+- Validasi tetap menolak tahun atau bulan di luar cakupan dengan `400 out_of_coverage`.
+- Permintaan hilal pertama setelah proses baru dimulai masih bisa memakan beberapa detik untuk memeriksa manifes paket gambar. Perilaku itu tidak berubah di rilis ini.
+
+---
+
 ## 1.13.0 — 2026-12-08
 
 ### Ditambahkan

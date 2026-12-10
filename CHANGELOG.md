@@ -2,6 +2,25 @@
 
 History of changes to the MABIMS API and documentation.
 
+## 1.13.1 — 2026-12-10
+
+### Fixed
+
+- **A stale astronomy cache no longer turns hilal requests into `503`.** An artifact built before `shape` became NOT NULL can hold NULL shapes, and reading one raised inside `astrocache.load()`. That surfaced as `503 computation_unavailable` on `/hilal/map`, `/hilal/viz` and `/hilal/info`. A NULL or malformed row is now treated as a cache miss, so the caller computes that evening live instead of failing the request.
+- **`/hilal/map` and `/hilal/viz` serve the pre-rendered image before computing.** When `retro` is not set and the pack covers the month, the response is a file read: 0.4 s down to 0.009 s locally, and the endpoint no longer touches the ephemeris at all for cached months.
+
+### Added
+
+- **Schema self-heal for the astro cache.** On first use per process, the app checks that the local table declares `shape` as NOT NULL. If it does not, it refetches the published artifact once and logs a warning. Before this, a stale but plausible file was never replaced: staleness only compared site coverage and file size.
+
+### Notes
+
+- No API change. Same paths, same response shapes, same error codes, no new parameters.
+- Validation still rejects an out-of-range year or month with `400 out_of_coverage`.
+- The first hilal request after a cold start can still take several seconds while the image pack manifest is checked. That is unchanged by this release.
+
+---
+
 ## 1.13.0 — 2026-12-08
 
 ### Added
